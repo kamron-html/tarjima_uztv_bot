@@ -1,0 +1,13 @@
+{
+  "name": "tarjima_uztv_bot",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "axios": "^1.13.1",
+    "node-telegram-bot-api": "^0.61.0",
+    "telegraf": "^4.16.3"
+  }
+}
