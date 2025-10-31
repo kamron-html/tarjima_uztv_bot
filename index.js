@@ -1,5 +1,6 @@
 const { Telegraf } = require('telegraf');
 const fs = require('fs');
+const path = require('path');
 
 // === BU YERLARNI TO‘LDIR ===
 const BOT_TOKEN = '8488049290:AAE3PDgW9b8616-J6y8mOXwaBoP3LjB1io0';
@@ -7,6 +8,10 @@ const ADMIN_ID = 6157195937; // Kamronning IDsi
 
 const bot = new Telegraf(BOT_TOKEN);
 const DATA_FILE = './data.json';
+const VIDEO_DIR = './videos';
+
+// Video papkasi mavjudligini tekshirish
+if (!fs.existsSync(VIDEO_DIR)) fs.mkdirSync(VIDEO_DIR, { recursive: true });
 
 // Ma’lumotlar bazasi (local fayl)
 let movies = {};
@@ -28,7 +33,7 @@ bot.start((ctx) => {
 
 // Faqat admin uchun panel
 bot.command('panel', (ctx) => {
-  if (ctx.from.id !== ADMIN_ID) return; // oddiy odamga umuman hech narsa chiqmaydi
+  if (ctx.from.id !== ADMIN_ID) return;
   ctx.reply(`🎬 Admin panel:\n1️⃣ /addmovie — yangi kino qo‘shish\n2️⃣ /list — barcha kodlar`);
 });
 
@@ -47,30 +52,49 @@ bot.on('text', (ctx) => {
   // Admin kod kiritmoqda
   if (userState[userId]?.step === 'waiting_code') {
     userState[userId] = { step: 'waiting_video', code: text };
-    ctx.reply('🎥 Endi kino videosini yuboring (fayl yoki TG video).');
+    ctx.reply('🎥 Endi kino videosini yuboring (fayl formatida, masalan mp4).');
     return;
   }
 
   // Foydalanuvchi kod yubordi
   if (movies[text]) {
     const movie = movies[text];
-    ctx.replyWithVideo(movie.file_id, { caption: `🎬 Kino kodi: ${text}` });
+    const videoPath = path.join(VIDEO_DIR, movie.file_name);
+    if (fs.existsSync(videoPath)) {
+      ctx.replyWithVideo({ source: videoPath }, { caption: `🎬 Kino kodi: ${text}` });
+    } else {
+      ctx.reply('❌ Video topilmadi. Admin bilan bog‘laning.');
+    }
   } else {
     ctx.reply('❌ Bunday kod topilmadi. Iltimos, kodni to‘g‘ri kiriting.');
   }
 });
 
 // Video qabul qilish (faqat admin)
-bot.on('video', (ctx) => {
+bot.on('video', async (ctx) => {
   const userId = ctx.from.id;
   if (userState[userId]?.step === 'waiting_video') {
     const code = userState[userId].code;
-    const fileId = ctx.message.video.file_id;
 
-    movies[code] = { file_id: fileId };
+    // Video faylini yuklash
+    const fileLink = await ctx.telegram.getFileLink(ctx.message.video.file_id);
+    const fileName = `${code}.mp4`;
+    const filePath = path.join(VIDEO_DIR, fileName);
+
+    // Node-fetch bilan video saqlash
+    const fetch = require('node-fetch');
+    const res = await fetch(fileLink.href);
+    const fileStream = fs.createWriteStream(filePath);
+    await new Promise((resolve, reject) => {
+      res.body.pipe(fileStream);
+      res.body.on('error', reject);
+      fileStream.on('finish', resolve);
+    });
+
+    movies[code] = { file_name: fileName };
     fs.writeFileSync(DATA_FILE, JSON.stringify(movies, null, 2));
 
-    ctx.reply(`✅ Kino kodi ${code} muvaffaqiyatli saqlandi!`);
+    ctx.reply(`✅ Kino kodi ${code} muvaffaqiyatli Render serverga saqlandi!`);
     delete userState[userId];
   }
 });
